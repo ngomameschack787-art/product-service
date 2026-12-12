@@ -4,8 +4,10 @@ import ga.esiitech.productservice.dto.PageDTO;
 import ga.esiitech.productservice.dto.ProductRequestDTO;
 import ga.esiitech.productservice.dto.ProductResponseDTO;
 import ga.esiitech.productservice.entity.Product;
+import ga.esiitech.productservice.entity.Category;
 import ga.esiitech.productservice.exception.ResourceNotFoundException;
 import ga.esiitech.productservice.mapper.ProductMapperComponent;
+import ga.esiitech.productservice.repository.CategoryRepository;
 import ga.esiitech.productservice.repository.ProductRepository;
 import ga.esiitech.productservice.service.ProductService;
 
@@ -25,16 +27,21 @@ public class ProductServiceImpl implements ProductService {
     private static final Logger log = LoggerFactory.getLogger(ProductServiceImpl.class);
 
     private final ProductRepository productRepository;
+    private final CategoryRepository categoryRepository;
     private final ProductMapperComponent productMapperComponent;
 
-    public ProductServiceImpl(ProductRepository productRepository, ProductMapperComponent productMapperComponent) {
+    public ProductServiceImpl(ProductRepository productRepository, CategoryRepository categoryRepository, ProductMapperComponent productMapperComponent) {
         this.productRepository = productRepository;
+        this.categoryRepository = categoryRepository;
         this.productMapperComponent = productMapperComponent;
     }
 
     @Override
     public ProductResponseDTO createProduct(ProductRequestDTO dto) {
+        log.info("In createProduct()");
+        Category category = findCategoryById(dto.categoryId());
         Product product = productMapperComponent.fromProductRequestDTO(dto);
+        product.setCategory(category);
         Product savedProduct = productRepository.save(product);
         log.info("produit crée avec succès");
         return productMapperComponent.fromProduct(savedProduct);
@@ -44,9 +51,11 @@ public class ProductServiceImpl implements ProductService {
     public ProductResponseDTO updateProduct(Long id, ProductRequestDTO dto) {
         log.info("In updateProduct()");
         Product product = findProductById(id);
+        Category category = findCategoryById(dto.categoryId());
         product.setName(dto.name());
         product.setDescription(dto.description());
         product.setPrice(dto.price());
+        product.setCategory(category);
         Product updatedProduct = productRepository.save(product);
         log.info("Le produit a été mise à jour");
         return productMapperComponent.fromProduct(updatedProduct);
@@ -113,5 +122,25 @@ public class ProductServiceImpl implements ProductService {
             throw new ResourceNotFoundException(message);
         }
         return optionalProduct.get();
+    }
+
+    private Category findCategoryById(Long id) {
+        Optional<Category> optionalCategory = categoryRepository.findById(id);
+        if (optionalCategory.isEmpty()) {
+            String message = "La catégorie avec l'id " + id + " n'existe pas.";
+            throw new ResourceNotFoundException(message);
+        }
+        return optionalCategory.get();
+    }
+
+    @Override
+    public PageDTO<ProductResponseDTO> getProductsByCategory(Long categoryId, int page, int size) {
+        log.info("In getProductsByCategory()");
+        // On vérifie que la catégorie existe, sinon on renvoie une erreur 404
+        findCategoryById(categoryId);
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Product> products = productRepository.findByCategoryId(categoryId, pageable);
+        log.info("{} products found", products.getNumberOfElements());
+        return productMapperComponent.fromProducts(products);
     }
 }
